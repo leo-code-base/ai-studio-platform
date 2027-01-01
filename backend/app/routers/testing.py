@@ -32,10 +32,13 @@ from ..response import ok
 from ..schemas import (
     AgentCaseGenerateRequest, ApiDefCreate, ApiSampleRequest, ApiSend, AppRunRequest, CaseRunRequest, ElementCreate, FlowSave, GenerateCasesRequest, GenerateRequest,
     ImportYaml, RecorderStepIn, ReviewDecision, ReviewSubmit, RunRequest, ScriptCreate, ScriptUpdate, SplitConfirm,
-    SuiteCreate, TestCaseCreate, TestCaseUpdate,     ToolRun, YamlSave, RequirementCreate, RequirementUpdate,     UiBatchRequest, UiCompileRequest, UiRunOneRequest, UiRunRequest,
+    SuiteCreate, SuiteRun, TestCaseCreate, TestCaseUpdate,     ToolRun, YamlSave, RequirementCreate, RequirementUpdate,     UiBatchRequest, UiCompileRequest, UiRunOneRequest, UiRunRequest,
 )
 from .. import ui_media
 from ..store import store
+from ..api_http import protect_request
+from ..api_workspace_store import apply_environment
+from ..api_suite_runner import execute_suite, required_variables, run_time_label
 from ..trace_models import TraceApi
 
 router = APIRouter()
@@ -866,6 +869,8 @@ def create_api_def(body: ApiDefCreate, pid: str = Depends(project_editor_scope))
 @router.delete("/api-defs/{api_id}")
 def delete_api_def(api_id: str, pid: str = Depends(project_editor_scope)) -> dict[str, Any]:
     must_doc("apiDefs", api_id, pid)
+    if any(item.get("apiId") == api_id for item in store.all("apiCases", pid)):
+        raise HTTPException(409, "请先删除此接口下的调试用例")
     store.delete("apiDefs", api_id)
     return ok(None)
 
@@ -913,6 +918,9 @@ def evaluate_assertions(assertions: list[dict[str, Any]], status: int, body: str
                 ok_value = str(status) == expected
             elif kind == "JSONPath":
                 ok_value = str(json_value(body, str(assertion.get("expression", "")))) == expected
+            elif kind == "JSONPath存在":
+                json_value(body, str(assertion.get("expression", "")))
+                ok_value = True
             elif kind == "响应时间":
                 limit = int("".join(ch for ch in expected if ch.isdigit()) or "500")
                 ok_value = elapsed_ms < limit
@@ -956,7 +964,7 @@ def send_api_request(body: ApiSend, _: str = Depends(project_scope)) -> dict[str
     elif body.auth == "customer":
         headers.setdefault("Authorization", f"Bearer {case_runner_tokens.c()}")
     try:
-        with httpx.Client(timeout=settings.api_test_timeout_seconds, follow_redirects=True) as client:
+        with httpx.Client(timeout=settings.api_test_timeout_seconds, follow_redirects=False) as client:
             response = client.request(
                 body.method.upper(),
                 body.url,
@@ -1011,25 +1019,53 @@ def list_suites(pid: str = Depends(project_scope)) -> dict[str, Any]:
 
 @router.post("/api-suites")
 def create_suite(body: SuiteCreate, pid: str = Depends(project_editor_scope)) -> dict[str, Any]:
+    steps = [protect_request(step.model_dump()) for step in body.steps]
     suite = {
-        "id": uid("S"), "projectId": pid, "name": body.name, "count": body.count,
+        "id": uid("S"), "projectId": pid, "name": body.name, "count": len(body.steps),
         "cron": body.cron, "lastResult": "-", "status": "启用",
+        "baseUrl": body.baseUrl, "environmentId": body.environmentId, "steps": steps,
+        "variables": required_variables(steps),
     }
     store.put("suites", suite["id"], suite)
     return ok(suite)
 
 
 @router.post("/api-suites/{suite_id}/run")
-def run_suite(suite_id: str, pid: str = Depends(project_editor_scope)) -> dict[str, Any]:
+def run_suite(suite_id: str, body: SuiteRun, pid: str = Depends(project_editor_scope)) -> dict[str, Any]:
     suite = must_doc("suites", suite_id, pid)
-    suite["lastResult"] = "成功"
+    started_at = run_time_label()
+    started = time.perf_counter()
+    try:
+        base_url, variables = apply_environment(pid, body.environmentId or suite.get("environmentId", ""), suite.get("baseUrl", ""), body.variables)
+        results = execute_suite({**suite, "baseUrl": base_url}, variables, validate_target, evaluate_assertions,
+                                settings.api_test_timeout_seconds)
+    except (ValueError, KeyError) as exc:
+        raise HTTPException(400, str(exc)) from exc
+    passed = sum(row["passed"] for row in results)
+    total = len(results)
+    verdict = "成功" if passed == total else "失败"
+    report = {
+        "id": uid("AR"), "projectId": pid, "name": suite["name"], "suiteId": suite_id,
+        "passed": passed, "total": total, "duration": f"{time.perf_counter() - started:.2f}s",
+        "time": started_at, "result": verdict, "steps": results,
+        "failures": [{"case": row["name"], "error": row["error"]} for row in results if not row["passed"]],
+    }
+    store.put("reports", report["id"], report)
+    suite.update(lastResult=verdict, lastReportId=report["id"], count=total)
     store.put("suites", suite_id, suite)
+    task_id = uid("T")
+    store.put("taskHistory", task_id, {
+        "id": task_id, "projectId": pid, "name": f"套件执行 · {suite['name']}", "type": "测试执行",
+        "progress": 100, "status": "已完成" if passed == total else "失败", "trigger": "手动执行",
+        "startedAt": report["time"], "finishedAt": run_time_label(), "result": f"{passed}/{total} 通过",
+        "logs": [f"{row['name']}：{'通过' if row['passed'] else row['error']}" for row in results],
+    })
     return ok(suite)
 
 
 @router.get("/api-reports")
 def list_reports(pid: str = Depends(project_scope)) -> dict[str, Any]:
-    return ok(store.all("reports", pid))
+    return ok(list(reversed(store.all("reports", pid))))
 
 
 # ---------------- webui ----------------

@@ -49,9 +49,10 @@ export function useTaskPolling() {
     }
   }, [signature]);
 
-  const addTask = useCallback((name: string, type = "生成", trigger = "当前用户") => {
+  const addTask = useCallback((name: string, type = "生成", trigger = "当前用户", tracked = false) => {
     const task: Task = {
-      id: `T-${Date.now()}`,
+      id: `T-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      tracked,
       name,
       type,
       progress: 0,
@@ -82,5 +83,9 @@ export function useTaskPolling() {
     setTasks((list) => list.filter((t) => t.status !== "已完成"));
   }, []);
 
-  return { tasks, addTask, retryTask, removeTask, clearCompleted, setTasks };
+  const finishTask = useCallback((id: string, success: boolean) => {
+    setTasks((list) => list.map((t) => t.id === id ? { ...t, progress: 100, status: success ? "已完成" : "失败", finishedAt: nowTime() } : t));
+  }, []);
+
+  return { tasks, finishTask, addTask, retryTask, removeTask, clearCompleted, setTasks };
 }

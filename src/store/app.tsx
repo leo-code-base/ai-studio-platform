@@ -21,6 +21,8 @@ interface AppStore {
   setProjectId: (id: string) => void;
   refreshProjects: () => Promise<Project[]>;
   addTask: (name: string, type?: string) => void;
+  startTrackedTask: (name: string) => string;
+  finishTask: (id: string, success: boolean) => void;
   retryTask: (id: string) => void;
   removeTask: (id: string) => void;
   clearCompleted: () => void;
@@ -48,7 +50,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [projectId, setProjectIdState] = useState(initialProject);
   const [dockOpen, setDockOpen] = useState(false);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
-  const { tasks, addTask, retryTask, removeTask, clearCompleted } = useTaskPolling();
+  const { tasks, addTask, finishTask, retryTask, removeTask, clearCompleted } = useTaskPolling();
 
   const toast = useCallback((message: string) => {
     const id = Date.now() + Math.random();
@@ -129,6 +131,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
       addTask(name, type, user?.name ?? "当前用户");
       setDockOpen(true);
     },
+    startTrackedTask: (name) => {
+      const task = addTask(name, "测试执行", user?.name ?? "当前用户", true);
+      setDockOpen(true);
+      return task.id;
+    },
+    finishTask,
     retryTask,
     removeTask,
     clearCompleted,
@@ -136,7 +144,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setDockOpen,
     toasts,
     toast,
-  }), [projects, projectsReady, projectId, project, projectRole, isAdmin, setProjectId, refreshProjects, addTask, retryTask, removeTask, clearCompleted, dockOpen, toasts, toast, user]);
+  }), [projects, projectsReady, projectId, project, projectRole, isAdmin, setProjectId, refreshProjects, addTask, finishTask, retryTask, removeTask, clearCompleted, dockOpen, toasts, toast, user]);
 
   if (user && !projectsReady) {
     return <div className="h-screen grid place-items-center bg-ink-100 text-xs text-ink-500">正在加载项目…</div>;

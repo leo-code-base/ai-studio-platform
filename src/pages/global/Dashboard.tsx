@@ -3,6 +3,7 @@ import { dashboardApi } from "@/api";
 import type { DashboardData } from "@/api/types";
 import { useAsync } from "@/hooks/useAsync";
 import { useApp } from "@/store/app";
+import { useAuth } from "@/store/auth";
 import { Bars, Btn, Card, Icon, Select, Skeleton, Stat, Tag } from "@/components/ui";
 
 const STAT_META = [
@@ -16,6 +17,7 @@ export function Dashboard() {
   const { data, loading, error, reload } = useAsync<DashboardData | null>(() => dashboardApi.get(), [], null);
   const navigate = useNavigate();
   const { projectId } = useApp();
+  const { user } = useAuth();
 
   if (loading) {
     return (
@@ -55,7 +57,7 @@ export function Dashboard() {
               <span className="text-ink-500">·</span>
               <span>2 个任务进行中</span>
             </div>
-            <h2 className="mt-4 text-[26px] font-semibold tracking-[-0.03em]">早上好，张伟</h2>
+            <h2 className="mt-4 text-[26px] font-semibold tracking-[-0.03em]">{user?.name ? `早上好，${user.name}` : "早上好"}</h2>
             <p className="mt-2 max-w-xl text-[13px] leading-6 text-ink-300">
               你有 <span className="font-medium text-white">5 项待办</span>、<span className="font-medium text-white">2 个生成任务</span>正在运行。建议先处理支付中台的接口回归失败。
             </p>

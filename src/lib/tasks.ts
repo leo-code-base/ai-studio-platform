@@ -4,7 +4,7 @@ import { nowTime } from "./time";
 export function advanceTasks(list: Task[]): Task[] {
   if (!list.some((t) => t.status === "进行中")) return list;
   return list.map((t) => {
-    if (t.status !== "进行中") return t;
+    if (t.status !== "进行中" || t.tracked) return t;
     const next = Math.min(100, t.progress + 7);
     if (next >= 100) {
       return {

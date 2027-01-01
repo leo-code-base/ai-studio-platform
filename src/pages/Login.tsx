@@ -45,7 +45,7 @@ export function Login() {
           </div>
         </div>
         <form onSubmit={submit} className="space-y-3">
-          <Field label="邮箱"><Input type="email" className="w-full" value={email} onChange={(e) => setEmail(e.target.value)} autoFocus autoComplete="username" /></Field>
+          <Field label="账号或邮箱"><Input type="text" className="w-full" value={email} onChange={(e) => setEmail(e.target.value)} autoFocus autoComplete="username" required /></Field>
           <Field label="密码"><Input type="password" className="w-full" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" /></Field>
           {error && <div className="text-xs text-rose-600">{error}</div>}
           <Btn type="submit" className="w-full" disabled={busy}>{busy ? "登录中…" : "登录"}</Btn>

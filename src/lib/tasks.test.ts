@@ -34,6 +34,11 @@ describe("advanceTasks", () => {
     expect(next.logs.length).toBe(1);
   });
 
+  it("does not simulate completion for a real API execution", () => {
+    const tracked = task({ tracked: true, progress: 96 });
+    expect(advanceTasks([tracked])[0]).toBe(tracked);
+  });
+
   it("leaves failed tasks unchanged", () => {
     const failed = task({ status: "失败", progress: 60 });
     expect(advanceTasks([failed])[0]).toBe(failed);

@@ -121,10 +121,38 @@ class ApiSampleRequest(BaseModel):
     path: str = Field(min_length=1)
 
 
+class ApiExtractor(BaseModel):
+    name: str = Field(pattern=r"^[A-Za-z_][A-Za-z0-9_]*$")
+    source: Literal["JSONPath", "响应头", "Cookie"] = "JSONPath"
+    expression: str = Field(min_length=1)
+
+
+class ApiSuiteStep(BaseModel):
+    bodyType: Literal["none", "json", "form", "raw"] = "json"
+    name: str = Field(min_length=1)
+    method: Literal["GET", "POST", "PUT", "DELETE", "PATCH"] = "GET"
+    path: str = Field(min_length=1)
+    body: dict[str, Any] | list[Any] | str | None = None
+    query: dict[str, str] = Field(default_factory=dict)
+    extractors: list[ApiExtractor] = Field(default_factory=list)
+    headers: dict[str, str] = Field(default_factory=dict)
+    assertions: list[dict[str, Any]] = Field(min_length=1)
+    stopOnFailure: bool = True
+
+
 class SuiteCreate(BaseModel):
     name: str = Field(min_length=1)
-    cron: str = "0 2 * * *"
-    count: int = 10
+    cron: str = ""
+    count: int = 0
+    baseUrl: str = ""
+    environmentId: str = ""
+    steps: list[ApiSuiteStep] = Field(default_factory=list, max_length=20)
+
+
+class SuiteRun(BaseModel):
+    environmentId: str = ""
+    variables: dict[str, str] = Field(default_factory=dict)
+
 
 
 class ElementCreate(BaseModel):

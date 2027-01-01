@@ -105,6 +105,8 @@ export interface ApiEndpoint {
   source: string;
   module: string;
   creator: string;
+  baseUrl?: string;
+  request?: ApiSuiteStep;
 }
 
 export interface CheckItem {
@@ -187,7 +189,25 @@ export interface Assertion {
   expected: string;
 }
 
+export interface ApiSuiteStep {
+  name: string;
+  method: HttpMethod;
+  path: string;
+  bodyType?: ApiBodyMode;
+  body?: Record<string, unknown> | unknown[] | string | null;
+  query?: Record<string, string>;
+  extractors?: ApiExtractor[];
+  headers?: Record<string, string>;
+  assertions: Assertion[];
+  stopOnFailure?: boolean;
+}
+
 export interface ApiSuite {
+  environmentId?: string;
+  baseUrl?: string;
+  steps?: ApiSuiteStep[];
+  variables?: string[];
+  lastReportId?: string;
   id: string;
   name: string;
   count: number;
@@ -204,6 +224,7 @@ export interface ApiReport {
   duration: string;
   time: string;
   result: string;
+  steps?: { name: string; method: string; path: string; status: number; timeMs: number; passed: boolean; skipped?: boolean; assertionsPassed: number; assertionsTotal: number; error: string; assertionResults?: ApiAssertionResult[]; extractions?: { name: string; passed: boolean }[] }[];
   failures: { case: string; error: string }[];
 }
 
@@ -418,6 +439,7 @@ export interface WorkflowRun {
 
 /* ============ 任务与报告 ============ */
 export interface Task {
+  tracked?: boolean;
   id: string;
   name: string;
   type: string;
@@ -706,3 +728,31 @@ export interface AgentVerifyResult {
   health: AgentHealth;
   probes: AgentVerifyProbe[];
 }
+
+/* API 工作台 */
+export interface ApiExtractor { name: string; source: "JSONPath" | "响应头" | "Cookie"; expression: string }
+export interface ApiEnvironment { id: string; name: string; baseUrl: string; variables: Record<string, string> }
+export interface ApiSavedCase { id: string; apiId: string; name: string; module: string; baseUrl: string; request: ApiSuiteStep }
+export interface ApiWorkspaceSave { name: string; module: string; apiId?: string; baseUrl: string; request: ApiSuiteStep }
+export interface ApiAssertionResult extends Assertion { actual: string; passed: boolean; error: string }
+export interface ApiWorkspaceResponse extends ApiResponse {
+  passed: boolean;
+  assertionResults: ApiAssertionResult[];
+  extractions: { name: string; passed: boolean }[];
+  responseHeaders: Record<string, string>;
+  variables: Record<string, string>;
+  cookieNames: string[];
+}
+export interface ApiWorkspaceData { definitions: ApiEndpoint[]; cases: ApiSavedCase[]; suites: ApiSuite[]; environments: ApiEnvironment[] }
+export type ApiBodyMode = "none" | "json" | "form" | "raw";
+export interface ApiKeyValuesProps { value: Record<string, string>; onChange: (value: Record<string, string>) => void; keyLabel?: string; valueLabel?: string }
+export interface ApiRequestEditorProps { value: ApiSuiteStep; onChange: (value: ApiSuiteStep) => void }
+
+/* 接口文档 */
+export type ApiDocumentType = "string" | "integer" | "number" | "boolean" | "object" | "array";
+export interface ApiDocumentField { name: string; type: ApiDocumentType; required: boolean; description: string }
+export interface ApiDocumentParameter extends ApiDocumentField { location: "path" | "query" | "header" | "body" }
+export interface ApiDocumentResponse { status: string; description: string; contentType: "application/json" | "text/plain" | "text/html"; fields: ApiDocumentField[]; example: string }
+export interface ApiDocumentSave { description: string; authentication: "unspecified" | "none" | "bearer" | "cookie"; cookieName: string; parameters: ApiDocumentParameter[]; responses: ApiDocumentResponse[] }
+export interface ApiDocumentOperation extends ApiDocumentSave { id: string; name: string; module: string; method: HttpMethod; path: string; baseUrl: string; bodyType: ApiBodyMode; bodyExample: unknown; inferred: boolean; missingResponse: boolean; parameters: (ApiDocumentParameter & { example: unknown; inferred: boolean })[] }
+export interface ApiDocumentation { title: string; operations: ApiDocumentOperation[]; warnings: string[]; openapi: Record<string, unknown>; markdown: string; html: string }

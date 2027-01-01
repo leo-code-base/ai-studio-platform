@@ -12,13 +12,20 @@ export function ApiReports() {
   const [detail, setDetail] = useState<ApiReport | null>(null);
   const { toast } = useApp();
 
+  const durations = data.map((r) => {
+    const minutes = Number(r.duration.match(/([\d.]+)m/)?.[1] ?? 0);
+    const seconds = Number(r.duration.match(/([\d.]+)s/)?.[1] ?? 0);
+    return minutes * 60 + seconds;
+  });
+  const average = durations.length ? `${(durations.reduce((a, b) => a + b, 0) / durations.length).toFixed(2)}s` : "-";
+
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-4 gap-4">
         <Stat label="报告总数" value={data.length} />
-        <Stat label="最近通过率" value={data.length ? `${Math.round((data[0].passed / data[0].total) * 100)}%` : "-"} delta="1.2%" />
+        <Stat label="最近通过率" value={data[0]?.total ? `${Math.round((data[0].passed / data[0].total) * 100)}%` : "-"} />
         <Stat label="失败用例" value={data.reduce((n, r) => n + (r.total - r.passed), 0)} />
-        <Stat label="平均耗时" value="2m35s" />
+        <Stat label="平均耗时" value={average} />
       </div>
 
       <Card>
@@ -54,7 +61,9 @@ export function ApiReports() {
               <div className="text-[11px] text-ink-500 mt-1">{detail.passed} 通过 · {detail.total - detail.passed} 失败</div>
             </div>
             <div>
-              <div className="text-xs font-medium mb-2">失败明细</div>
+              {!!detail.steps?.length && <Table cols={["步骤", "HTTP", "断言", "耗时", "结果"]} rows={detail.steps.map((s) => [s.name, s.skipped ? "-" : String(s.status), `${s.assertionsPassed}/${s.assertionsTotal}`, `${s.timeMs}ms`, <Tag key={s.name} t={s.skipped ? "未执行" : s.passed ? "通过" : "失败"} />])} />}
+              {detail.steps?.map((step, index) => !!step.assertionResults?.length && <div key={index} className="mt-4"><div className="text-xs font-medium mb-2">{index + 1}. {step.name} · 断言详情</div><Table cols={["类型", "字段", "预期", "实际", "结果"]} rows={step.assertionResults.map((item, i) => [item.type, item.expression, item.expected || "-", item.error || item.actual, <Tag key={i} t={item.passed ? "通过" : "失败"} />])} />{!!step.extractions?.length && <div className="mt-2 text-xs text-ink-600">提取变量：{step.extractions.map((item) => `${item.name}（${item.passed ? "成功" : "失败"}）`).join("、")}</div>}</div>)}
+              <div className="text-xs font-medium mb-2 mt-4">失败明细</div>
               {detail.failures.length === 0 && <div className="text-xs text-ink-500">本次执行无失败用例</div>}
               {detail.failures.map((f) => (
                 <div key={f.case} className="border border-rose-100 bg-rose-50/50 rounded p-2 mb-2 text-xs">
